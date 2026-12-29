@@ -24,16 +24,30 @@ export const totals = (ids) => one(
      coalesce(sum(units) filter (where type='donation'),0)::int donation_units
    from sales where status='paid' and ($1::uuid[] is null or volunteer_id = any($1))`, [ids]);
 
-// People with their own units and the units of everyone below them.
+// The people who report straight to someone.
+export const directIds = async (id) =>
+  (await rows(`select id from users where parent_id=$1 and status in ('active','inactive')`, [id])).map((r) => r.id);
+
+// The seniors between a viewer and someone in their team, nearest to the viewer first.
+export const pathDown = (viewerId, id) => rows(
+  `with recursive up as (
+     select u.id, u.name, u.parent_id, 0 step from users u where u.id = (select parent_id from users where id=$2)
+     union all select u.id, u.name, u.parent_id, up.step + 1 from users u join up on u.id = up.parent_id where up.id <> $1)
+   select id, name from up where id <> $1 order by step desc`, [viewerId, id]);
+
+// People with their own counts, and all_* counts that add everyone below them.
 export const teamList = (ids) => rows(
   `with recursive own as (
-     select volunteer_id id, sum(units)::int units, sum(amount_paise)::bigint amount from sales where status='paid' group by 1),
+     select volunteer_id id, sum(units)::int units, sum(amount_paise)::bigint amount,
+       coalesce(sum(units) filter (where type='pass'),0)::int passes, count(*) filter (where type='donation')::int donations
+     from sales where status='paid' group by 1),
    tree as (
      select id root, id from users where id = any($1)
      union all select t.root, u.id from users u join tree t on u.parent_id = t.id),
-   team as (select root id, sum(o.units)::int units from tree join own o using (id) group by root)
+   team as (select root id, sum(o.units)::int units, sum(o.passes)::int passes, sum(o.donations)::int donations from tree join own o using (id) group by root)
    select u.id, u.name, u.volunteer_no, u.level, u.college, u.phone, u.status, p.name senior,
-     coalesce(o.units,0) units, coalesce(o.amount,0) amount, coalesce(t.units,0) team_units,
+     coalesce(o.units,0) units, coalesce(o.amount,0) amount,
+     coalesce(t.units,0) all_units, coalesce(t.passes,0) all_passes, coalesce(t.donations,0) all_donations,
      rank() over (order by coalesce(o.units,0) desc)::int rank
    from users u left join users p on p.id=u.parent_id left join own o on o.id=u.id left join team t on t.id=u.id
    where u.id = any($1) and u.status in ('active','inactive') order by rank, u.name`, [ids]);

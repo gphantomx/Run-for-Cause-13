@@ -21,10 +21,17 @@ const MESSAGES = {
 };
 const message = (code) => (Object.hasOwn(MESSAGES, String(code)) ? MESSAGES[code] : null);
 
-// Passes + donation units = total units (₹100 is one unit).
-export const salesCounts = (t, extra = '') => html`<dl class="stats counts"><div><dt>Passes</dt><dd>${num(t.passes)}</dd></div>
-<div><dt>Donations</dt><dd>${num(t.donations)}</dd><dd class="sub">${num(t.donation_units)} ${t.donation_units === 1 ? 'unit' : 'units'}</dd></div>
-<div><dt>Total units</dt><dd>${num(t.units)}</dd><dd class="sub">${rupees(t.amount)}</dd></div>${extra}</dl>`;
+// Everything is in units (₹100 each), so passes + donations always equals the total.
+const donationCount = (t) => `${num(t.donations)} ${t.donations === 1 ? 'donation' : 'donations'}`;
+export const salesCounts = (t) => html`<dl class="stats counts"><div><dt>Passes</dt><dd>${num(t.passes)}</dd></div>
+<div><dt>Donations</dt><dd>${num(t.donation_units)}</dd><dd class="sub">${donationCount(t)}</dd></div>
+<div><dt>Total units</dt><dd>${num(t.units)}</dd><dd class="sub">${rupees(t.amount)}</dd></div></dl>`;
+// Total team sales = the team's passes + donations. Total sales = total team sales + individual sales.
+export const teamCounts = (own, team) => {
+  const total = Object.fromEntries(['passes', 'donations', 'donation_units', 'units', 'amount'].map((k) => [k, Number(own[k]) + Number(team[k])]));
+  const row = (label, t) => html`<tr><th scope="row">${label}</th><td class="n">${num(t.passes)}</td><td class="n">${num(t.donation_units)}<small>${donationCount(t)}</small></td><td class="n">${num(t.units)}<small>${rupees(t.amount)}</small></td></tr>`;
+  return html`<div class="table count-table"><table><thead><tr><th>Units</th><th class="n">Passes</th><th class="n">Donations</th><th class="n">Total</th></tr></thead><tbody>${row('Total team sales', team)}${row('Individual sales', own)}</tbody><tfoot>${row('Total sales', total)}</tfoot></table></div>`;
+};
 
 export function page(req, { title, body, menu = true, wide = false, script, poll }) {
   const v = menu ? req.viewer : null;

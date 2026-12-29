@@ -203,16 +203,38 @@ test('a full refund removes units; a partial one does not; order does not matter
 });
 
 test('dashboards show passes, donations and total units', async () => {
-  const counts = async (who, path = '/dashboard') => [...(await who.go(path)).text.matchAll(/<dt>(Passes|Donations|Total units)<\/dt><dd>([\d,]+)<\/dd>(?:<dd class="sub">([\d,]+))?/g)].map((m) => [m[2], m[3]].map((n) => Number(String(n ?? 0).replace(/,/g, ''))));
-  const [before, senior] = [await counts(people.l1), await counts(people.l2a)];
+  const strip = (s) => Number(s.replace(/<small>.*/, '').replace(/[^\d]/g, ''));
+  const own = async () => [...(await people.l1.go('/dashboard')).text.matchAll(/<dt>(?:Passes|Donations|Total units)<\/dt><dd>([\d,]+)</g)].map((m) => strip(m[1]));
+  const senior = async (label) => [...(await people.l2a.go('/dashboard')).text.match(new RegExp(`<th scope="row">${label}</th>(.*?)</tr>`))[1].matchAll(/<td class="n">(.*?)<\/td>/g)].map((m) => strip(m[1]));
+  const read = async () => [await own(), await senior('Total team sales'), await senior('Individual sales'), await senior('Total sales')];
+  const before = await read();
   await rzp.pay((await sell(people.l1, { quantity: '3' })).rzp_ref);
   await rzp.pay((await sell(people.l1, { type: 'donation', amount: '500' })).rzp_ref);
   await sell(people.l1, { quantity: '7' }); // not paid, so not counted
-  const after = await counts(people.l1), team = await counts(people.l2a);
-  assert.deepEqual([after[0][0] - before[0][0], after[1][0] - before[1][0], after[1][1] - before[1][1], after[2][0] - before[2][0]], [3, 1, 5, 8]);
-  assert.equal(after[0][0] + after[1][1], after[2][0]);
-  assert.deepEqual([team[3][0] - senior[3][0], team[4][0] - senior[4][0], team[5][0] - senior[5][0]], [3, 1, 8]); // Team totals
-  assert.deepEqual(team.slice(0, 3), senior.slice(0, 3)); // their own sales are unchanged
+  const after = await read();
+  assert.deepEqual(after.map((r, i) => r.map((n, k) => n - before[i][k])), [[3, 5, 8], [3, 5, 8], [0, 0, 0], [3, 5, 8]]);
+  for (const [passes, donations, total] of after) assert.equal(passes + donations, total);
+});
+
+test('seniors drill down one level at a time and every total adds up', async () => {
+  const id = async (name) => (await q1('select id from users where name=$1', [name])).id;
+  const cell = (s) => Number(s.replace(/<small>.*/, '').replace(/[^\d]/g, ''));
+  const counts = (text, label) => [...text.match(new RegExp(`<th scope="row">${label}</th>(.*?)</tr>`))[1].matchAll(/<td class="n">(.*?)<\/td>/g)].map((m) => cell(m[1]));
+  const below = (text) => [...text.matchAll(/<tr><td><a href="\/team\/([\w-]+)">.*?<\/tr>/g)].map((m) => ({ id: m[1], units: cell([...m[0].matchAll(/<td class="n">(.*?)<\/td>/g)].at(-1)[1]) }));
+  const levels = Object.fromEntries((await db.query('select id, level, parent_id from users')).rows.map((u) => [u.id, u]));
+  const walk = async (path, level, who) => {
+    const { status, text } = await who.go(path); assert.equal(status, 200);
+    if (level === 1) return;
+    const [team, own, total] = ['Total team sales', 'Individual sales', 'Total sales'].map((l) => counts(text, l)), list = below(text);
+    team.forEach((n, i) => assert.equal(n + own[i], total[i]));
+    assert.equal(list.reduce((n, p) => n + p.units, 0), team[2]);
+    for (const p of list) { assert.equal(levels[p.id].level, { 8: 6, 6: 4, 4: 2, 2: 1 }[level]); await walk(`/team/${p.id}`, levels[p.id].level, who); }
+    return list.length;
+  };
+  assert.ok(await walk('/team', 8, people.l8)); assert.ok(await walk('/team', 6, people.l6)); assert.ok(await walk('/team', 4, people.l4a)); assert.ok(await walk('/team', 2, people.l2a));
+  assert.equal((await people.l6.go('/team/all')).status, 200);
+  const l1 = (await people.l8.go(`/team/${await id('One L1')}`)).text.match(/<p class="crumbs">.*?<\/p>/)[0];
+  assert.equal([...l1.matchAll(/<a /g)].length, 4); // My Team, then the L6, L4 and L2
 });
 
 test('each level sees only what it is allowed to', async () => {
