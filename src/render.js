@@ -1,6 +1,6 @@
 // Draws the pass, receipt, ID card and logos as PNG images on the server.
 import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { one } from './db.js';
@@ -15,20 +15,15 @@ for (const f of readdirSync(dir)) {
 }
 const font = (size, w = 400) => `${size}px ${['latin', 'latin-ext', 'telugu', 'devanagari'].map((s) => `"A${w}-${s}"`).join(', ')}`;
 
-const NAVY = '#0b1533', NAVY2 = '#15234d', GOLD = '#e9b949', PAPER = '#f7f8fc', MUTED = '#a9b5d6', INKSOFT = '#55617f';
+const NAVY = '#081427', GOLD = '#ffc72c', PAPER = '#f5f7fa', MUTED = '#b4c6de', INKSOFT = '#4b5f7c';
 
-export const LOGOS = { vision2030: ['VISION', '2030'], rfc13: ['RFC', '13'], years17: ['17', 'YEARS'] };
+const asset = (name) => readFileSync(new URL(`../assets/${name}.png`, import.meta.url));
+// The logos the portal ships with. An upload under Website content replaces one.
+export const LOGOS = { vision2030: asset('logos/vision2030'), rfc13: asset('logos/rfc13'), years17: asset('logos/years17') };
+const SKYLINE = await loadImage(asset('skyline'));
 
 export async function logoPng(key) {
-  const saved = await one('select png from logos where key=$1', [key]);
-  if (saved) return saved.png;
-  const c = createCanvas(360, 240), x = c.getContext('2d');
-  x.strokeStyle = GOLD; x.lineWidth = 4; x.setLineDash([14, 10]);
-  x.strokeRect(6, 6, 348, 228);
-  x.textAlign = 'center'; x.fillStyle = GOLD;
-  x.font = font(84, 800); x.fillText(LOGOS[key][0], 180, 112);
-  x.fillText(LOGOS[key][1], 180, 192);
-  return c.toBuffer('image/png');
+  return (await one('select png from logos where key=$1', [key]))?.png ?? LOGOS[key];
 }
 
 export async function cleanLogo(buffer) {
@@ -64,15 +59,16 @@ function fitText(x, text, cx, y, max, size, weight) {
 async function sheet(W, H) {
   const c = createCanvas(W, H), x = c.getContext('2d');
   x.fillStyle = NAVY; x.fillRect(0, 0, W, H);
-  x.fillStyle = NAVY2; x.beginPath(); x.moveTo(0, H); x.lineTo(0, H * 0.72); x.lineTo(W, H * 0.5); x.lineTo(W, H); x.fill();
+  const skyH = Math.round(W * SKYLINE.height / SKYLINE.width);
+  x.drawImage(SKYLINE, 0, H - skyH, W, skyH);
   const place = async (key, cx, w, h) => {
     const img = await loadImage(await logoPng(key));
     const k = Math.min(w / img.width, h / img.height);
-    x.drawImage(img, cx - img.width * k / 2, 140 - img.height * k / 2, img.width * k, img.height * k);
+    x.drawImage(img, cx - img.width * k / 2, 131 - img.height * k / 2, img.width * k, img.height * k);
   };
-  await place('vision2030', 160, 200, 130);
-  await place('rfc13', W / 2, 300, 190);
-  await place('years17', W - 160, 200, 130);
+  await place('vision2030', 170, 210, 160);
+  await place('rfc13', W / 2, 320, 234);
+  await place('years17', W - 170, 210, 180);
   x.fillStyle = GOLD; x.fillRect(60, 262, W - 120, 4);
   x.textAlign = 'center';
   return { c, x };

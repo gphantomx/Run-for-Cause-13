@@ -50,9 +50,8 @@ r.get('/', async (req, res) => {
   const all = await totals(null);
   const people = await rows(`select level, count(*)::int n from users where status='active' group by level order by level desc`);
   const counts = await one(`select (select count(*)::int from users where status='pending') pending, (select count(*)::int from emails where status='failed') emails,
-    (select count(*)::int from emails where status='queued') queued, (select count(*)::int from payment_issues) issues, (select count(*)::int from resources where url='') links, (select count(*)::int from logos) logos`);
+    (select count(*)::int from emails where status='queued') queued, (select count(*)::int from payment_issues) issues, (select count(*)::int from resources where url='') links`);
   const todo = [];
-  if (counts.logos < 3) todo.push(['/admin/content', `Upload ${3 - counts.logos} logo${counts.logos === 2 ? '' : 's'}`]);
   if (counts.links) todo.push(['/admin/content', `Add ${counts.links} resource link${counts.links === 1 ? '' : 's'}`]);
   if (/TBA/i.test(setting('venue'))) todo.push(['/admin/content', 'Set the venue']);
   if (LEVELS.some((l) => !setting(`title_${l}`))) todo.push(['/admin/content', 'Add the level titles']);
@@ -271,7 +270,7 @@ const contentPage = async (req, error) => {
 <div class="columns"><section><h2>Event</h2><form method="post" action="/admin/content" class="stack">${field('Event date', 'event_date', { type: 'date', value: setting('event_date') })}${field('Venue', 'venue', { value: setting('venue'), hint: 'Shown on every pass. Passes emailed earlier keep the old venue until they are resent.', attrs: html`maxlength="100"` })}<button class="primary">Save event</button></form></section>
 <section><h2>Level titles</h2><p>Shown beside the level on screens and ID cards. Leave one empty to show only the level.</p><form method="post" action="/admin/content" class="stack">${LEVELS.map((l) => field(`L${l}`, `title_${l}`, { value: setting(`title_${l}`), required: false, attrs: html`maxlength="40" placeholder="Title for L${l}"` }))}<button class="primary">Save titles</button></form></section>
 <section><h2>Resource links</h2><form method="post" action="/admin/resources" class="stack">${links.map((l) => field(l.label, l.key, { type: 'url', value: l.url, required: false, hint: l.min_level > 1 ? `Visible to L${l.min_level} and above` : 'Visible to all levels', attrs: html`placeholder="https://"` }))}<button class="primary">Save links</button></form></section>
-<section><h2>Logos</h2><p>PNG with a transparent background works best on the dark theme.</p>${Object.entries(LOGO_NAMES).map(([k, label]) => html`<form method="post" action="/admin/logos/${k}" enctype="multipart/form-data" class="logo-form"><img src="/brand/${k}.png" alt=""><label class="field"><span>${label}</span><input type="file" name="logo" accept="image/png,image/jpeg" required></label><button>Upload</button></form>`)}</section>
+<section><h2>Logos</h2><p>These are already set. Upload a file only to replace one. PNG with a transparent background works best on the dark theme.</p>${Object.entries(LOGO_NAMES).map(([k, label]) => html`<form method="post" action="/admin/logos/${k}" enctype="multipart/form-data" class="logo-form"><img src="/brand/${k}.png" alt=""><label class="field"><span>${label}</span><input type="file" name="logo" accept="image/png,image/jpeg" required></label><button>Upload</button></form>`)}</section>
 </div><section class="full-text"><h2>Page text</h2><p>Leave a blank line between paragraphs. Start a line with ## for a heading, or - for a list item.</p><form method="post" action="/admin/content" class="stack">${PAGES.map(([k, label]) => area(k, label))}${area('volunteer_terms', 'Volunteer terms (accepted at first login)')}<button class="primary">Save pages</button></form></section>` });
 };
 r.get('/content', async (req, res) => res.send(await contentPage(req)));

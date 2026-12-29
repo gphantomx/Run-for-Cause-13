@@ -20,7 +20,7 @@ If the repository is private, GitHub will refuse this download. Copy the project
 2. `cp .env.example .env`, then fill in every value in `.env`.
 3. `docker compose up -d --build`
 4. `docker compose exec app node scripts/create-admin.js you@streetcause.org` prints the Admin password once.
-5. Open `https://rfc.streetcause.org/admin/login`. The Overview lists what is still to do: logos, titles, links, page text and the volunteer sheet.
+5. Open `https://rfc.streetcause.org/admin/login`. The Overview lists what is still to do: titles, links, page text and the volunteer sheet.
 
 To update later: copy the new code, then run `docker compose up -d --build` again.
 

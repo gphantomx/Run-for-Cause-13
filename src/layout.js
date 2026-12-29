@@ -26,8 +26,8 @@ export function page(req, { title, body, menu = true, wide = false, script, poll
   const ok = message(req.query?.ok);
   return html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b1533"><meta name="robots" content="noindex">
-<title>${title} · RFC 13</title><link rel="stylesheet" href="/app.css"><link rel="icon" href="/brand/rfc13.png">
+<meta name="theme-color" content="#081427"><meta name="robots" content="noindex">
+<title>${title} · RFC 13</title><link rel="stylesheet" href="/app.css"><link rel="icon" href="/img/icon.png">
 <script src="/js/app.js" defer></script>${script ? html`<script src="/js/${script}" defer></script>` : ''}</head>
 <body${poll ? html` data-poll="${poll}"` : ''}>
 <a class="skip" href="#main">Skip to content</a>

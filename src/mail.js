@@ -21,9 +21,9 @@ let transport = nodemailer.createTransport({
 export const queueEmail = (db, kind, refId, to, priority = 5) =>
   db.query('insert into emails (kind, ref_id, to_email, priority) values ($1,$2,$3,$4)', [kind, refId, to, priority]);
 
-const button = (url, label) => html`<p style="margin:24px 0"><a href="${url}" style="background:#e9b949;color:#0b1533;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">${label}</a></p>`;
-const wrap = (body) => html`<!doctype html><html><body style="margin:0;background:#eef1f8;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#0b1533">
-<div style="max-width:560px;margin:auto;background:#fff;border-radius:12px;overflow:hidden"><div style="background:#0b1533;color:#e9b949;padding:18px 24px;font-size:20px;font-weight:bold">RFC 13 · Run for a Cause</div>
+const button = (url, label) => html`<p style="margin:24px 0"><a href="${url}" style="background:#ffc72c;color:#081427;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">${label}</a></p>`;
+const wrap = (body) => html`<!doctype html><html><body style="margin:0;background:#eaf0f8;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#081427">
+<div style="max-width:560px;margin:auto;background:#fff;border-radius:12px;overflow:hidden"><div style="background:#081427;color:#ffc72c;padding:18px 24px;font-size:20px;font-weight:bold">RFC 13 · Run for a Cause</div>
 <div style="padding:24px;font-size:16px;line-height:1.5">${body}</div></div></body></html>`.toString();
 
 const saleFor = (id) => one(`select s.*, u.name volunteer_name from sales s join users u on u.id=s.volunteer_id where s.id=$1`, [id]);
