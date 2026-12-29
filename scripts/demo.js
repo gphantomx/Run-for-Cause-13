@@ -33,4 +33,9 @@ for (const [n, name, level, senior, sold] of [[1, 'Ananya Rao', 8, null, 3], [2,
   }
 }
 await query(`insert into users (name, phone, email, college, level, parent_id, status, password_hash) values ('Pooja Menon','9000000020','demo20@demo.test','Demo College',1,$1,'pending',$2)`, [ids[5], hash]);
+// Spread the made-up registrations and sales over the last two weeks, so the reports have something to show.
+await query(`update users set created_at = now() - interval '18 days' + (coalesce(volunteer_no, 70) * interval '97 minutes')`);
+await query(`update users set activated_at = created_at + interval '3 hours', welcome_sent_at = created_at + interval '2 minutes', terms_at = case when terms_at is null then null else created_at + interval '5 hours' end, last_login_at = case when terms_at is null then null else now() - (volunteer_no * interval '43 minutes') end where status='active'`);
+await query(`with s as (select id, row_number() over (order by payment_id) n from sales) update sales set created_at = t.at, paid_at = t.at + interval '74 seconds', expires_at = t.at + interval '20 minutes'
+  from (select id, date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata' - ((1 + n % 13) * interval '1 day') + interval '9 hours' + ((n * 7919) % 43000) * interval '1 second' as at from s) t where t.id = sales.id`);
 console.log(`\nDemo ready at http://localhost:3000\nVolunteers: phones 9000000001 (L8), 2 (L6), 3 (L4), 5 (L2), 7 (L1), 9000000010 (first login)\nAdmin: /admin/login, admin@demo.test\nPassword for all: demo-pass\nTo pay a demo sale, scan or open its fake Razorpay link and press Pay.`);

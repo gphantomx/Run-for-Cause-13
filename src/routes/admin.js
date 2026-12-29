@@ -11,7 +11,8 @@ import { checkRows, readSheet, saveRows, templateSheet } from '../importer.js';
 import { badge, field, page, pageNumber, pager, phoneField, problem, salesCounts } from '../layout.js';
 import { queueEmail } from '../mail.js';
 import { LOGOS, cleanLogo, idCardPng } from '../render.js';
-import { saleStatus, salesReport, volunteerReport } from '../reports.js';
+import { saleStatus } from '../reports.js';
+import { addReports } from './reports.js';
 import { LEVELS, PAGES, SENIOR_LEVEL, levelLabel, saveSettings, setting } from '../settings.js';
 import { UserError, checkPassword, cleanText, dateTime, isUuid, limiter, normalizeEmail, normalizePhone, notFound, num, rupees, volunteerId } from '../util.js';
 import { changePassword } from './account.js';
@@ -258,9 +259,7 @@ r.get('/transactions/:id', async (req, res) => {
   res.send(page(req, { title: 'Transaction', body: html`<p>${badge(s.status, saleStatus(s.status))}</p>${saleDetails(s)}<p><a href="/admin/transactions">Back to transactions</a></p>` }));
 });
 
-r.get('/reports', (req, res) => res.send(page(req, { title: 'Reports', body: html`<ul class="cards"><li><b>Sales</b><small>Every sale, with its volunteer, L2 and L4.</small><a class="button primary" href="/admin/reports/sales.xlsx">Download Excel</a></li><li><b>Volunteer database</b><small>Everyone’s details, senior, status and units.</small><a class="button primary" href="/admin/reports/volunteers.xlsx">Download Excel</a></li></ul>` })));
-r.get('/reports/sales.xlsx', async (req, res) => download(res, 'RFC13-sales.xlsx', XLSX, await salesReport(req.viewer)));
-r.get('/reports/volunteers.xlsx', async (req, res) => download(res, 'RFC13-volunteers.xlsx', XLSX, await volunteerReport()));
+addReports(r, [], '/admin');
 
 // Website content
 const LOGO_NAMES = { vision2030: 'Vision 2030 (left)', rfc13: 'RFC 13 (centre)', years17: '17 Years (right)' };

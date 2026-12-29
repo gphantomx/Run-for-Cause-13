@@ -45,6 +45,8 @@ export const num = (n) => nf.format(Number(n));
 export const rupees = (paise) => `₹${nf.format(Number(paise) / 100)}`;
 const IST = 'Asia/Kolkata';
 export const dateTime = (d) => d ? new Intl.DateTimeFormat('en-IN', { timeZone: IST, day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d) : '';
+export const shortDate = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: IST, day: '2-digit', month: 'short', year: 'numeric' }).format(d);
+export const clock = (d) => new Intl.DateTimeFormat('en-US', { timeZone: IST, hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(d);
 export const dateOnly = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: IST, day: 'numeric', month: 'long', year: 'numeric' }).format(d);
 
 export class UserError extends Error {}

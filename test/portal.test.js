@@ -298,6 +298,37 @@ test('each level sees only what it is allowed to', async () => {
   for (const p of ['about', 'contact', 'pricing', 'terms', 'privacy', 'refunds']) assert.equal((await anon.go(`/${p}`)).status, 200);
 });
 
+test('volunteer, pass and donation reports have every field, dates and matching counts', async () => {
+  const book = async (who, path) => { const r = await people[who].go(path); assert.equal(r.status, 200, path); const b = new ExcelJS.Workbook(); await b.xlsx.load(r.buf); return b; };
+  const table = (b, name) => { const [h, ...list] = b.getWorksheet(name).getSheetValues().slice(1); return list.map((r) => Object.fromEntries(h.slice(1).map((k, i) => [k, r[i + 1]]))); };
+  const add = (list, k) => list.reduce((n, r) => n + r[k], 0);
+  for (const [kind, type, name, units] of [['passes', 'pass', 'Pass sales', 'Passes'], ['donations', 'donation', 'Donations', 'Units']]) {
+    const b = await book('l8', `/reports/${kind}.xlsx`), list = table(b, name), real = await q1(`select count(*)::int n, sum(units)::int units from sales where status='paid' and type=$1`, [type]);
+    const paid = list.filter((r) => r.Status === 'Paid');
+    assert.equal(paid.length, real.n); assert.equal(add(paid, units), real.units);
+    for (const sheetName of ['By day', 'By hour']) assert.equal(add(table(b, sheetName), units), real.units, sheetName);
+    const s = await q1(`select *, to_char(paid_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') d, extract(epoch from (paid_at at time zone 'Asia/Kolkata')::time)::float8 t from sales where payment_id=$1`, [paid[0]['Razorpay payment ID']]);
+    assert.equal(paid[0][type === 'pass' ? 'Sale date' : 'Donation date'].toISOString().slice(0, 10), s.d);
+    const time = paid[0][type === 'pass' ? 'Sale time' : 'Donation time'];
+    assert.ok(Math.abs((time instanceof Date ? (time.getTime() / 1000 + 86400 * 25569) % 86400 : time * 86400) - s.t) < 2);
+    assert.equal(paid[0].Email, s.buyer_email); assert.ok(paid[0]['Sale started'] instanceof Date && paid[0]['Payment confirmed'] instanceof Date);
+    assert.match((await people.l1.go(`/reports/${kind}`)).text, /By hour/);
+    assert.match((await people.admin.go(`/admin/reports/${kind}?from=2020-01-01&to=2020-01-02`)).text, /Nothing in these dates/);
+    assert.equal((await people.l1.go(`/reports/${kind}?from=x&to=2020-99-99`)).status, 200);
+  }
+  const own = table(await book('l4b', '/reports/passes.xlsx'), 'Pass sales');
+  assert.ok(own.every((r) => /Four B|Two B/.test(r.L4 + r.Volunteer))); // never another L4's team
+  const vols = table(await book('admin', '/admin/reports/volunteers.xlsx'), 'Volunteers');
+  assert.equal(vols.length, (await q1('select count(*)::int n from users')).n);
+  for (const r of vols) assert.equal(r['Individual sales (units)'] + r['Total team sales (units)'], r['Total sales (units)']);
+  const top = vols.find((r) => r.Level === 'L8');
+  assert.equal(top['Total sales (units)'], (await q1(`select sum(units)::int n from sales where status='paid'`)).n);
+  assert.ok(vols.every((r) => r['Registered date'] instanceof Date)); assert.ok(vols.filter((r) => r['Account status'] === 'Active').every((r) => r['Approved / activated'] instanceof Date));
+  assert.equal(vols.find((r) => r.Name === 'Two A')['Joined by'], 'Sheet or Admin'); assert.ok(vols.some((r) => r['Joined by'] === 'Own registration'));
+  assert.ok(!JSON.stringify(vols).includes('scrypt') && !Object.keys(top).some((k) => /password/i.test(k)));
+  assert.equal((await people.l4a.go('/reports/volunteers')).status, 403); assert.equal((await people.l6.go('/reports/volunteers')).status, 200); assert.equal((await people.l6.go('/reports/nothing')).status, 404);
+});
+
 test('Excel reports hold only the allowed rows', async () => {
   const count = async (n, path) => (await sheet((await people[n].go(path)).buf)).length - 1;
   const total = (await q1('select count(*)::int n from sales')).n;
@@ -309,8 +340,8 @@ test('Excel reports hold only the allowed rows', async () => {
   assert.deepEqual(rows[0], ['Date', 'Buyer', 'Phone', 'Type', 'Units', 'Amount', 'Volunteer', 'L2', 'L4', 'Payment ID', 'Status']);
   assert.ok(rows.slice(1).every((r) => r[6] === 'One L1' && r[7] === 'Two A' && r[8] === 'Four A'));
   const vols = (await people.l6.go('/reports/volunteers.xlsx')).buf;
-  assert.equal((await sheet(vols)).length, 9);
-  assert.ok(!JSON.stringify(await sheet(vols)).includes('scrypt'));
+  const b = new ExcelJS.Workbook(); await b.xlsx.load(vols);
+  assert.equal(b.getWorksheet('Volunteers').rowCount, 9);
 });
 
 test('resources follow the level', async () => {

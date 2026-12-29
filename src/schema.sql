@@ -17,6 +17,9 @@ create table if not exists users (
   created_at timestamptz not null default now(),
   check ((level = 8) = (parent_id is null))
 );
+alter table users add column if not exists self_registered boolean not null default false;
+alter table users add column if not exists activated_at timestamptz;
+alter table users add column if not exists deactivated_at timestamptz;
 create index if not exists users_parent on users(parent_id);
 -- One L8 and one L6.
 create unique index if not exists users_single_top on users(level) where level in (6,8) and status = 'active';
@@ -32,6 +35,14 @@ begin
     new.volunteer_no := nextval('volunteer_number');
   else
     new.volunteer_no := null;
+  end if;
+  -- Dates for the volunteer report. Only a registration starts as pending.
+  if tg_op = 'INSERT' then new.self_registered := new.status = 'pending'; end if;
+  if new.status = 'active' then
+    new.activated_at := coalesce(new.activated_at, now());
+    new.deactivated_at := null;
+  elsif new.status = 'inactive' then
+    new.deactivated_at := coalesce(new.deactivated_at, now());
   end if;
   return new;
 end $$;

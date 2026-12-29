@@ -8,7 +8,8 @@ import { html } from '../html.js';
 import { badge, field, page, pageNumber, pager, phoneField, problem, salesCounts, teamCounts } from '../layout.js';
 import { queueEmail } from '../mail.js';
 import { idCardPng, passPng, receiptPng, storyPng } from '../render.js';
-import { saleStatus, salesReport, volunteerReport } from '../reports.js';
+import { saleStatus } from '../reports.js';
+import { addReports } from './reports.js';
 import { MAX_LINK_RUPEES, MAX_QR_RUPEES, cancelSale, createSale, reconcileSoon, resend } from '../sales.js';
 import { levelLabel } from '../settings.js';
 import { HttpError, UserError, cleanText, dateTime, isUuid, normalizeEmail, normalizePhone, notFound, num, rupees, volunteerId } from '../util.js';
@@ -252,7 +253,4 @@ portal.get('/resources/:key', volunteer, async (req, res) => {
   res.redirect(r.url);
 });
 
-portal.get('/reports', volunteer, (req, res) => res.send(page(req, { title: 'Reports', body: html`<ul class="cards"><li><b>Sales</b><small>${seesAll(req.viewer) ? 'Every sale in RFC 13.' : req.viewer.level === 1 ? 'Your own sales.' : 'Your own sales and your team’s.'}</small><a class="button primary" href="/reports/sales.xlsx">Download Excel</a></li>
-${seesAll(req.viewer) ? html`<li><b>Volunteer database</b><small>Everyone’s details, senior, status and units.</small><a class="button primary" href="/reports/volunteers.xlsx">Download Excel</a></li>` : ''}</ul>` })));
-portal.get('/reports/sales.xlsx', volunteer, async (req, res) => download(res, 'RFC13-sales.xlsx', XLSX, await salesReport(req.viewer)));
-portal.get('/reports/volunteers.xlsx', volunteer, minLevel(6), async (req, res) => download(res, 'RFC13-volunteers.xlsx', XLSX, await volunteerReport()));
+addReports(portal, [volunteer], '');
