@@ -27,12 +27,14 @@ portal.get('/dashboard', volunteer, async (req, res) => {
   const own = await totals([v.id]);
   const below = v.level >= 2 ? await downlineIds(v.id) : [];
   const team = v.level >= 2 ? await totals(below) : null;
+  // The headline number: team plus individual sales for a senior, own sales for an L1.
+  const final = { units: own.units + (team?.units ?? 0), amount: Number(own.amount) + Number(team?.amount ?? 0) };
   const all = v.level === 6 ? await totals(null) : null;
   const ranking = below.length ? (await teamList(below)).filter((p) => p.units > 0).slice(0, 10) : [];
   const juniors = v.level >= 4 ? await juniorsOf(v.id) : [];
   const recent = await rows('select * from sales where volunteer_id=$1 order by created_at desc limit 5', [v.id]);
   res.send(page(req, { title: 'Dashboard', body: html`<div class="dash"><div>
-<section class="bib"><i></i><i></i><i></i><i></i><span>${volunteerId(v.volunteer_no)} · ${v.name} · ${levelLabel(v.level)}</span><strong>${num(own.units)}</strong><span>${own.units === 1 ? 'unit' : 'units'} sold · ${rupees(own.amount)}</span></section>
+<section class="bib"><i></i><i></i><i></i><i></i><span>${volunteerId(v.volunteer_no)} · ${v.name} · ${levelLabel(v.level)}</span><strong>${num(final.units)}</strong><span>${team ? 'Total sales' : 'Your sales'} · ${rupees(final.amount)}</span></section>
 <p><a class="button primary big" href="/sales/new">New Sale</a></p>
 <section id="own-counts"><h2>${team ? 'Sales' : 'Your sales'}</h2>${team ? teamCounts(own, team) : salesCounts(own)}</section>
 ${all ? html`<section><h2>All of RFC 13</h2>${salesCounts(all)}</section>` : ''}</div><div>${juniors.length ? html`<section><h2>Your ${juniorsTitle(juniors)}</h2>${juniorsTable(juniors)}</section>` : ''}${team ? html`<section><h2>Top sellers in your team</h2>${ranking.length ? html`<ol class="list">${ranking.map((p) => html`<li><a href="/team/${p.id}"><span class="pos">${p.rank}</span><span class="grow"><b>${p.name}</b><small>${volunteerId(p.volunteer_no)} · ${levelLabel(p.level)}</small></span><span class="end"><b>${num(p.units)}</b><small>${p.units === 1 ? 'unit' : 'units'}</small></span></a></li>`)}</ol><p><a href="/team/all">See everyone</a></p>` : html`<p class="empty">No one in your team has a paid sale yet.</p>`}</section>` : ''}

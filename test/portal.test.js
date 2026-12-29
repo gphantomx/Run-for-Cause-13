@@ -206,6 +206,7 @@ test('dashboards show passes, donations and total units', async () => {
   const strip = (s) => Number(s.replace(/<small>.*/, '').replace(/[^\d]/g, ''));
   const own = async () => [...(await people.l1.go('/dashboard')).text.matchAll(/<dt>(?:Passes|Donations|Total units)<\/dt><dd>([\d,]+)</g)].map((m) => strip(m[1]));
   const senior = async (label) => [...(await people.l2a.go('/dashboard')).text.match(new RegExp(`<th scope="row">${label}</th>(.*?)</tr>`))[1].matchAll(/<td class="n">(.*?)<\/td>/g)].map((m) => strip(m[1]));
+  const headline = async (who) => strip((await who.go('/dashboard')).text.match(/<strong>([\d,]+)<\/strong>/)[1]);
   const read = async () => [await own(), await senior('Total team sales'), await senior('Individual sales'), await senior('Total sales')];
   const before = await read();
   await rzp.pay((await sell(people.l1, { quantity: '3' })).rzp_ref);
@@ -213,6 +214,8 @@ test('dashboards show passes, donations and total units', async () => {
   await sell(people.l1, { quantity: '7' }); // not paid, so not counted
   const after = await read();
   assert.deepEqual(after.map((r, i) => r.map((n, k) => n - before[i][k])), [[3, 5, 8], [3, 5, 8], [0, 0, 0], [3, 5, 8]]);
+  assert.equal(await headline(people.l1), after[0][2]);
+  assert.equal(await headline(people.l2a), after[3][2]); // a senior's big number is Total sales
   for (const [passes, donations, total] of after) assert.equal(passes + donations, total);
 });
 
