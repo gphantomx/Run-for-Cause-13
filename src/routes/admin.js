@@ -8,7 +8,7 @@ import { one, query, rows, tx } from '../db.js';
 import { totals } from '../hierarchy.js';
 import { html } from '../html.js';
 import { checkRows, readSheet, saveRows, templateSheet } from '../importer.js';
-import { badge, field, page, pageNumber, pager, phoneField, problem } from '../layout.js';
+import { badge, field, page, pageNumber, pager, phoneField, problem, salesCounts } from '../layout.js';
 import { queueEmail } from '../mail.js';
 import { LOGOS, cleanLogo, idCardPng } from '../render.js';
 import { saleStatus, salesReport, volunteerReport } from '../reports.js';
@@ -60,7 +60,7 @@ r.get('/', async (req, res) => {
   if ([config.razorpay.keyId, config.razorpay.keySecret].includes('not-set')) todo.push(['/admin/transactions', 'Add the Razorpay keys on the server: no sale can start without them']);
   if (config.smtp.pass === 'not-set') todo.push(['/admin/emails', 'Add the Zoho password on the server: no email can be sent without it']);
   if (config.razorpay.keyId.startsWith('rzp_test_')) todo.push(['/admin/transactions', 'Switch from Razorpay test keys to live keys']);
-  res.send(page(req, { title: 'Overview', body: html`<dl class="stats"><div><dt>Units sold</dt><dd>${num(all.units)}</dd></div><div><dt>Amount</dt><dd>${rupees(all.amount)}</dd></div><div><dt>Paid sales</dt><dd>${num(all.sales)}</dd></div></dl>
+  res.send(page(req, { title: 'Overview', body: html`${salesCounts(all)}
 ${counts.issues ? html`<p class="note bad"><a href="/admin/transactions">${counts.issues} payment${counts.issues === 1 ? '' : 's'} could not be counted</a> and may need a refund in Razorpay.</p>` : ''}
 ${counts.emails ? html`<p class="note bad"><a href="/admin/emails">${counts.emails} email${counts.emails === 1 ? '' : 's'} could not be sent.</a></p>` : ''}
 ${counts.queued ? html`<p class="note">${counts.queued} emails are waiting to go out.</p>` : ''}
@@ -151,7 +151,8 @@ const personPage = async (req, error) => {
   const peers = u.reports ? await rows(`select id, name, phone from users where level=$1 and status='active' and id<>$2 order by name`, [u.level, u.id]) : [];
   const canBe = (u.reports ? [u.level] : LEVELS).filter((l) => SENIOR_LEVEL[l]);
   const groups = await Promise.all(canBe.map(async (l) => html`<optgroup label="Be an L${l}, reporting to">${options((await seniorsFor(l)).filter((s) => s.id !== u.id), u.parent_id)}</optgroup>`));
-  return page(req, { title: u.name, body: html`${problem(error)}<p class="status-line">${badge(tone[u.status], STATUS[u.status])} ${u.volunteer_no ? `${volunteerId(u.volunteer_no)} · ` : ''}${levelLabel(u.level)}${u.senior_name ? ` · reports to ${u.senior_name}` : ''} · ${num(t.units)} units</p>
+  return page(req, { title: u.name, body: html`${problem(error)}<p class="status-line">${badge(tone[u.status], STATUS[u.status])} ${u.volunteer_no ? `${volunteerId(u.volunteer_no)} · ` : ''}${levelLabel(u.level)}${u.senior_name ? ` · reports to ${u.senior_name}` : ''}</p>
+${salesCounts(t)}
 <p>${u.last_login_at ? `Last login ${dateTime(u.last_login_at)}.` : 'Has not logged in yet.'} ${u.welcome_sent_at ? `Login email sent ${dateTime(u.welcome_sent_at)}.` : ''}</p>
 <div class="row">${u.status === 'pending' ? html`${act('approve', 'Approve', { cls: 'primary' })}${act('reject', 'Reject', { cls: 'danger', confirm: `Reject ${u.name}?` })}` : ''}
 ${u.status === 'active' ? html`${act('reset-password', 'Reset password by email', { confirm: `Email ${u.name} a new temporary password? Their current password stops working when the email is sent.` })}<a class="button" href="/admin/people/${u.id}/id-card.png">ID card</a>${act('deactivate', 'Deactivate', { cls: 'danger', confirm: `Deactivate ${u.name}? They will be logged out at once.` })}` : ''}

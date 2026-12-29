@@ -1,5 +1,6 @@
 import { html } from './html.js';
 import { PAGES } from './settings.js';
+import { num, rupees } from './util.js';
 
 const volunteerMenu = (v) => [
   ['/dashboard', 'Dashboard', true], ['/sales/new', 'New Sale', true], ['/sales', 'My Sales', true],
@@ -19,6 +20,11 @@ const MESSAGES = {
   retry: 'Queued to send again.', moved: 'Moved.',
 };
 const message = (code) => (Object.hasOwn(MESSAGES, String(code)) ? MESSAGES[code] : null);
+
+// Passes + donation units = total units (₹100 is one unit).
+export const salesCounts = (t, extra = '') => html`<dl class="stats counts"><div><dt>Passes</dt><dd>${num(t.passes)}</dd></div>
+<div><dt>Donations</dt><dd>${num(t.donations)}</dd><dd class="sub">${num(t.donation_units)} ${t.donation_units === 1 ? 'unit' : 'units'}</dd></div>
+<div><dt>Total units</dt><dd>${num(t.units)}</dd><dd class="sub">${rupees(t.amount)}</dd></div>${extra}</dl>`;
 
 export function page(req, { title, body, menu = true, wide = false, script, poll }) {
   const v = menu ? req.viewer : null;

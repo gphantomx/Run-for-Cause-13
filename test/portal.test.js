@@ -202,6 +202,19 @@ test('a full refund removes units; a partial one does not; order does not matter
   assert.equal((await sale(e.id)).status, 'refunded');
 });
 
+test('dashboards show passes, donations and total units', async () => {
+  const counts = async (who, path = '/dashboard') => [...(await who.go(path)).text.matchAll(/<dt>(Passes|Donations|Total units)<\/dt><dd>([\d,]+)<\/dd>(?:<dd class="sub">([\d,]+))?/g)].map((m) => [m[2], m[3]].map((n) => Number(String(n ?? 0).replace(/,/g, ''))));
+  const [before, senior] = [await counts(people.l1), await counts(people.l2a)];
+  await rzp.pay((await sell(people.l1, { quantity: '3' })).rzp_ref);
+  await rzp.pay((await sell(people.l1, { type: 'donation', amount: '500' })).rzp_ref);
+  await sell(people.l1, { quantity: '7' }); // not paid, so not counted
+  const after = await counts(people.l1), team = await counts(people.l2a);
+  assert.deepEqual([after[0][0] - before[0][0], after[1][0] - before[1][0], after[1][1] - before[1][1], after[2][0] - before[2][0]], [3, 1, 5, 8]);
+  assert.equal(after[0][0] + after[1][1], after[2][0]);
+  assert.deepEqual([team[3][0] - senior[3][0], team[4][0] - senior[4][0], team[5][0] - senior[5][0]], [3, 1, 8]); // Team totals
+  assert.deepEqual(team.slice(0, 3), senior.slice(0, 3)); // their own sales are unchanged
+});
+
 test('each level sees only what it is allowed to', async () => {
   const s = await sell(people.l1);
   await rzp.pay(s.rzp_ref);

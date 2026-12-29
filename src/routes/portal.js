@@ -5,7 +5,7 @@ import { minLevel, volunteer } from '../auth.js';
 import { one, rows, tx } from '../db.js';
 import { canSee, downlineIds, seesAll, teamList, totals } from '../hierarchy.js';
 import { html } from '../html.js';
-import { badge, field, page, pageNumber, pager, phoneField, problem } from '../layout.js';
+import { badge, field, page, pageNumber, pager, phoneField, problem, salesCounts } from '../layout.js';
 import { queueEmail } from '../mail.js';
 import { idCardPng, passPng, receiptPng } from '../render.js';
 import { saleStatus, salesReport, volunteerReport } from '../reports.js';
@@ -33,8 +33,9 @@ portal.get('/dashboard', volunteer, async (req, res) => {
   res.send(page(req, { title: 'Dashboard', body: html`<div class="dash"><div>
 <section class="bib"><i></i><i></i><i></i><i></i><span>${volunteerId(v.volunteer_no)} · ${v.name} · ${levelLabel(v.level)}</span><strong>${num(own.units)}</strong><span>${own.units === 1 ? 'unit' : 'units'} sold · ${rupees(own.amount)}</span></section>
 <p><a class="button primary big" href="/sales/new">New Sale</a></p>
-${team ? html`<section><h2>Team totals</h2><dl class="stats"><div><dt>Team units</dt><dd>${num(team.units)}</dd></div><div><dt>Team amount</dt><dd>${rupees(team.amount)}</dd></div><div><dt>Units with your own</dt><dd>${num(team.units + own.units)}</dd></div>
-${all ? html`<div><dt>All RFC 13 units</dt><dd>${num(all.units)}</dd></div>` : ''}</dl></section>` : ''}</div><div>${team ? html`<section><h2>Top sellers in your team</h2>${ranking.length ? html`<ol class="list">${ranking.map((p) => html`<li><a href="/team/${p.id}"><span class="pos">${p.rank}</span><span class="grow"><b>${p.name}</b><small>${volunteerId(p.volunteer_no)} · ${levelLabel(p.level)}</small></span><span class="end"><b>${num(p.units)}</b><small>${p.units === 1 ? 'unit' : 'units'}</small></span></a></li>`)}</ol><p><a href="/team">See everyone</a></p>` : html`<p class="empty">No one in your team has a paid sale yet.</p>`}</section>` : ''}
+<section id="own-counts"><h2>Your sales</h2>${salesCounts(own)}</section>
+${team ? html`<section><h2>Team totals</h2>${salesCounts(team)}<p>With your own: <b>${num(team.units + own.units)} units</b></p></section>` : ''}
+${all ? html`<section><h2>All of RFC 13</h2>${salesCounts(all)}</section>` : ''}</div><div>${team ? html`<section><h2>Top sellers in your team</h2>${ranking.length ? html`<ol class="list">${ranking.map((p) => html`<li><a href="/team/${p.id}"><span class="pos">${p.rank}</span><span class="grow"><b>${p.name}</b><small>${volunteerId(p.volunteer_no)} · ${levelLabel(p.level)}</small></span><span class="end"><b>${num(p.units)}</b><small>${p.units === 1 ? 'unit' : 'units'}</small></span></a></li>`)}</ol><p><a href="/team">See everyone</a></p>` : html`<p class="empty">No one in your team has a paid sale yet.</p>`}</section>` : ''}
 <section><h2>Your latest sales</h2>${salesTable(recent)}${recent.length ? html`<p><a href="/sales">See all your sales</a></p>` : ''}</section></div></div>` }));
 });
 
@@ -141,8 +142,10 @@ portal.get('/team/:id', volunteer, minLevel(2), async (req, res) => {
   const ids = await downlineIds(req.viewer.id);
   if (!isUuid(req.params.id) || !ids.includes(req.params.id)) throw notFound();
   const [p] = await teamList([req.params.id]);
+  const own = await totals([p.id]);
   const list = await rows('select * from sales where volunteer_id=$1 order by created_at desc limit 200', [p.id]);
-  res.send(page(req, { title: p.name, body: html`<dl class="details"><div><dt>Volunteer number</dt><dd>${volunteerId(p.volunteer_no)}</dd></div><div><dt>Level</dt><dd>${levelLabel(p.level)}</dd></div><div><dt>Phone</dt><dd><a href="tel:+91${p.phone}">${p.phone}</a></dd></div><div><dt>College</dt><dd>${p.college}</dd></div><div><dt>Senior</dt><dd>${p.senior}</dd></div><div><dt>Own units</dt><dd>${num(p.units)}</dd></div><div><dt>With their team</dt><dd>${num(p.team_units)}</dd></div></dl>
+  res.send(page(req, { title: p.name, body: html`<dl class="details"><div><dt>Volunteer number</dt><dd>${volunteerId(p.volunteer_no)}</dd></div><div><dt>Level</dt><dd>${levelLabel(p.level)}</dd></div><div><dt>Phone</dt><dd><a href="tel:+91${p.phone}">${p.phone}</a></dd></div><div><dt>College</dt><dd>${p.college}</dd></div><div><dt>Senior</dt><dd>${p.senior}</dd></div><div><dt>Units with their team</dt><dd>${num(p.team_units)}</dd></div></dl>
+<section><h2>Own sales</h2>${salesCounts(own)}</section>
 <section><h2>Latest sales</h2>${salesTable(list)}</section><p><a href="/team">Back to My Team</a></p>` }));
 });
 

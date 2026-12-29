@@ -19,7 +19,9 @@ export async function canSee(viewer, userId) {
 }
 
 export const totals = (ids) => one(
-  `select coalesce(sum(units),0)::int units, coalesce(sum(amount_paise),0)::bigint amount, count(*)::int sales
+  `select coalesce(sum(units),0)::int units, coalesce(sum(amount_paise),0)::bigint amount, count(*)::int sales,
+     coalesce(sum(units) filter (where type='pass'),0)::int passes, count(*) filter (where type='donation')::int donations,
+     coalesce(sum(units) filter (where type='donation'),0)::int donation_units
    from sales where status='paid' and ($1::uuid[] is null or volunteer_id = any($1))`, [ids]);
 
 // People with their own units and the units of everyone below them.
