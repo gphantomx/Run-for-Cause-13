@@ -18,6 +18,23 @@ document.addEventListener('click', async (e) => {
     b.previousElementSibling.select(); b.textContent = 'Press copy';
   }
 });
+// Story images: phones that can share files get a Share button. They are fetched early because
+// a phone only opens its share sheet straight after a tap.
+const shareButtons = document.querySelectorAll('[data-share]');
+if (shareButtons.length && navigator.canShare?.({ files: [new File(['x'], 'x.png', { type: 'image/png' })] })) {
+  const files = {};
+  const load = (url) => (files[url] ??= fetch(url).then(async (r) => {
+    if (!r.ok || r.redirected) throw new Error('not loaded');
+    return new File([await r.blob()], `RFC13-${url.split('/').pop()}`, { type: 'image/png' });
+  }));
+  for (const b of shareButtons) {
+    const urls = b.dataset.share.split(' ');
+    Promise.all(urls.map(load)).then((ready) => {
+      b.hidden = false;
+      b.addEventListener('click', () => navigator.share({ files: ready }).catch(() => {}));
+    }, () => {});
+  }
+}
 // Waits for Razorpay's confirmation while a payment page is open.
 const poll = document.body.dataset.poll;
 if (poll) {

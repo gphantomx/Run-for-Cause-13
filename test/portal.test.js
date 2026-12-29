@@ -240,6 +240,25 @@ test('seniors drill down one level at a time and every total adds up', async () 
   assert.equal([...l1.matchAll(/<a /g)].length, 4); // My Team, then the L6, L4 and L2
 });
 
+test('leaderboards: L2 top 10, L4 board, L6 story images', async () => {
+  const l2 = (await people.l2a.go('/dashboard')).text;
+  assert.match(l2, /Your top 10 L1s/); assert.match(l2, /One L1/); assert.doesNotMatch(l2, /href="\/leaderboard"/);
+  assert.equal((await people.l2a.go('/leaderboard')).status, 403);
+  assert.match((await people.l4a.go('/dashboard')).text, /href="\/leaderboard">Leaderboard/);
+  const four = (await people.l4a.go('/leaderboard')).text;
+  assert.match(four, /L2 Leaderboard/); assert.match(four, /Top 20 L1s/); assert.match(four, /Two A/);
+  assert.doesNotMatch(four, /Two B|data-share/); // another L4's team, and no story images
+  assert.equal((await people.l4a.go('/leaderboard/l2.png')).status, 403);
+  const six = (await people.l6.go('/leaderboard')).text;
+  for (const t of ['L4 Leaderboard', 'Top 10 L2s', 'Top 50 L1s', 'Four A', 'Four B']) assert.ok(six.includes(t), t);
+  for (const who of [people.l6, people.l8]) for (const b of ['l4', 'l2', 'l1']) {
+    const r = await fetch(`${APP}/leaderboard/${b}.png`, { headers: { cookie: who.cookie ?? '' } });
+    assert.equal(r.status, 200); const png = Buffer.from(await r.arrayBuffer());
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 1920]);
+  }
+  assert.equal((await people.l6.go('/leaderboard/l6.png')).status, 404);
+});
+
 test('each level sees only what it is allowed to', async () => {
   const s = await sell(people.l1);
   await rzp.pay(s.rzp_ref);

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { one } from './db.js';
 import { eventDate, levelTitle, setting } from './settings.js';
-import { UserError, dateTime, rupees, volunteerId } from './util.js';
+import { UserError, dateOnly, dateTime, num, rupees, volunteerId } from './util.js';
 
 const dir = fileURLToPath(new URL('../public/fonts/', import.meta.url));
 // One family per script and weight, so weights always resolve to the right file.
@@ -56,7 +56,7 @@ function fitText(x, text, cx, y, max, size, weight) {
 }
 
 // Vision 2030 left, RFC 13 centred, 17 Years right.
-async function sheet(W, H) {
+async function sheet(W, H, top = 0) {
   const c = createCanvas(W, H), x = c.getContext('2d');
   x.fillStyle = NAVY; x.fillRect(0, 0, W, H);
   const skyH = Math.round(W * SKYLINE.height / SKYLINE.width);
@@ -64,12 +64,12 @@ async function sheet(W, H) {
   const place = async (key, cx, w, h) => {
     const img = await loadImage(await logoPng(key));
     const k = Math.min(w / img.width, h / img.height);
-    x.drawImage(img, cx - img.width * k / 2, 131 - img.height * k / 2, img.width * k, img.height * k);
+    x.drawImage(img, cx - img.width * k / 2, top + 131 - img.height * k / 2, img.width * k, img.height * k);
   };
   await place('vision2030', 170, 210, 160);
   await place('rfc13', W / 2, 320, 234);
   await place('years17', W - 170, 210, 180);
-  x.fillStyle = GOLD; x.fillRect(60, 262, W - 120, 4);
+  x.fillStyle = GOLD; x.fillRect(60, top + 262, W - 120, 4);
   x.textAlign = 'center';
   return { c, x };
 }
@@ -131,5 +131,26 @@ export async function idCardPng(user) {
   x.fillText('Phone', W * 0.29, 1015); x.fillText('Senior', W * 0.71, 1015);
   x.fillStyle = NAVY; fitText(x, user.phone, W * 0.29, 1070, 380, 48, 600); fitText(x, user.senior_name || 'None', W * 0.71, 1070, 380, 48, 600);
   x.fillStyle = MUTED; x.font = font(32, 400); x.fillText(`Run for a Cause  ·  ${eventDate()}`, W / 2, 1315);
+  return c.toBuffer('image/png');
+}
+
+// A leaderboard as a 9:16 phone story. The top stays clear of the bar that story apps draw there.
+export async function storyPng(title, people) {
+  const W = 1080, H = 1920, { c, x } = await sheet(W, H, 100);
+  x.fillStyle = '#fff'; fitText(x, title, W / 2, 462, 960, 84, 800);
+  x.fillStyle = MUTED; x.font = font(32, 400); x.fillText(`Units sold  ·  ${dateOnly(new Date())}`, W / 2, 512);
+  const list = people.slice(0, 50), cols = list.length > 12 ? 2 : 1, perCol = Math.ceil(list.length / cols);
+  const top = 545, row = Math.min(108, 1200 / Math.max(perCol, 1)), size = Math.min(46, row * 0.7), gap = 24;
+  const colW = (W - 80 - gap * (cols - 1)) / cols;
+  if (!list.length) { x.fillStyle = '#fff'; x.font = font(44, 600); x.fillText('No paid sales yet', W / 2, 900); }
+  for (let k = 0; k < cols && list.length; k++) { x.fillStyle = PAPER; x.beginPath(); x.roundRect(40 + k * (colW + gap), top, colW, perCol * row + 20, 24); x.fill(); }
+  list.forEach((p, i) => {
+    const X = 40 + Math.floor(i / perCol) * (colW + gap), mid = top + 10 + (i % perCol + 0.5) * row, y = mid + size * 0.33, badge = size * 1.7;
+    if (p.place <= 3) { x.fillStyle = GOLD; x.beginPath(); x.roundRect(X + 14, mid - row * 0.43, badge, row * 0.86, 10); x.fill(); }
+    x.fillStyle = NAVY; x.textAlign = 'center'; x.font = font(size, 800); x.fillText(String(p.place), X + 14 + badge / 2, y);
+    x.textAlign = 'right'; const units = num(p.all_units), w = x.measureText(units).width; x.fillText(units, X + colW - 24, y);
+    x.textAlign = 'left'; fitText(x, p.name, X + 28 + badge, y, colW - badge - w - 72, size, 600);
+  });
+  x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = font(38, 600); x.fillText(`Run for a Cause  ·  ${eventDate()}`, W / 2, 1850);
   return c.toBuffer('image/png');
 }

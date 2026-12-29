@@ -7,7 +7,7 @@ import { canSee, directIds, downlineIds, pathDown, seesAll, teamList, totals } f
 import { html } from '../html.js';
 import { badge, field, page, pageNumber, pager, phoneField, problem, salesCounts, teamCounts } from '../layout.js';
 import { queueEmail } from '../mail.js';
-import { idCardPng, passPng, receiptPng } from '../render.js';
+import { idCardPng, passPng, receiptPng, storyPng } from '../render.js';
 import { saleStatus, salesReport, volunteerReport } from '../reports.js';
 import { MAX_LINK_RUPEES, MAX_QR_RUPEES, cancelSale, createSale, reconcileSoon, resend } from '../sales.js';
 import { levelLabel } from '../settings.js';
@@ -22,6 +22,22 @@ export const salesTable = (list, { who = false, base = '/sales' } = {}) => list.
 <span class="grow"><b>${s.buyer_name}</b><small>${s.type === 'pass' ? `Pass × ${num(s.units)}` : 'Donation'} · ${dateTime(s.paid_at || s.created_at)}${who ? ` · sold by ${s.volunteer_name}` : ''}</small></span>
 <span class="end"><b>${rupees(s.amount_paise)}</b>${badge(s.status, saleStatus(s.status))}</span></a></li>`)}</ul>` : html`<p class="empty">No sales to show yet.</p>`;
 
+// Leaderboards rank seniors by Total sales (their team and themselves) and L1s by their own.
+// Each entry is [level, how many]. Only active people with a paid sale rank, except in a full list.
+const BOARDS = { 4: [[2, Infinity], [1, 20]], 6: [[4, Infinity], [2, 10], [1, 50]] };
+const boardsFor = (level) => BOARDS[Math.min(level, 6)] || [];
+const boardTitle = ([level, top]) => top === Infinity ? `L${level} Leaderboard` : `Top ${top} L${level}s`;
+const ranked = ([level, top], people) => {
+  const list = people.filter((p) => p.level === level && p.status === 'active' && (top === Infinity || p.all_units > 0))
+    .sort((a, b) => b.all_units - a.all_units || a.name.localeCompare(b.name));
+  return list.slice(0, top).map((p, i, all) => ({ ...p, place: 1 + all.findIndex((o) => o.all_units === p.all_units) })); // ties share a place
+};
+const board = (spec, people) => {
+  const list = ranked(spec, people);
+  return list.length ? html`<ol class="list">${list.map((p) => html`<li><a href="/team/${p.id}"><span class="pos">${p.place}</span><span class="grow"><b>${p.name}</b><small>${volunteerId(p.volunteer_no)} · under ${p.senior}</small></span><span class="end"><b>${num(p.all_units)}</b><small>${p.all_units === 1 ? 'unit' : 'units'}</small></span></a></li>`)}</ol>`
+    : html`<p class="empty">No paid sales yet.</p>`;
+};
+
 portal.get('/dashboard', volunteer, async (req, res) => {
   const v = req.viewer;
   const own = await totals([v.id]);
@@ -30,14 +46,15 @@ portal.get('/dashboard', volunteer, async (req, res) => {
   // The headline number: team plus individual sales for a senior, own sales for an L1.
   const final = { units: own.units + (team?.units ?? 0), amount: Number(own.amount) + Number(team?.amount ?? 0) };
   const all = v.level === 6 ? await totals(null) : null;
-  const ranking = below.length ? (await teamList(below)).filter((p) => p.units > 0).slice(0, 10) : [];
+  const people = v.level === 2 ? await teamList(below) : [];
   const juniors = v.level >= 4 ? await juniorsOf(v.id) : [];
   const recent = await rows('select * from sales where volunteer_id=$1 order by created_at desc limit 5', [v.id]);
   res.send(page(req, { title: 'Dashboard', body: html`<div class="dash"><div>
 <section class="bib"><i></i><i></i><i></i><i></i><span>${volunteerId(v.volunteer_no)} · ${v.name} · ${levelLabel(v.level)}</span><strong>${num(final.units)}</strong><span>${team ? 'Total sales' : 'Your sales'} · ${rupees(final.amount)}</span></section>
 <p><a class="button primary big" href="/sales/new">New Sale</a></p>
+${v.level >= 4 ? html`<p><a class="button big" href="/leaderboard">Leaderboard</a></p>` : ''}
 <section id="own-counts"><h2>${team ? 'Sales' : 'Your sales'}</h2>${team ? teamCounts(own, team) : salesCounts(own)}</section>
-${all ? html`<section><h2>All of RFC 13</h2>${salesCounts(all)}</section>` : ''}</div><div>${juniors.length ? html`<section><h2>Your ${juniorsTitle(juniors)}</h2>${juniorsTable(juniors)}</section>` : ''}${team ? html`<section><h2>Top sellers in your team</h2>${ranking.length ? html`<ol class="list">${ranking.map((p) => html`<li><a href="/team/${p.id}"><span class="pos">${p.rank}</span><span class="grow"><b>${p.name}</b><small>${volunteerId(p.volunteer_no)} · ${levelLabel(p.level)}</small></span><span class="end"><b>${num(p.units)}</b><small>${p.units === 1 ? 'unit' : 'units'}</small></span></a></li>`)}</ol><p><a href="/team/all">See everyone</a></p>` : html`<p class="empty">No one in your team has a paid sale yet.</p>`}</section>` : ''}
+${all ? html`<section><h2>All of RFC 13</h2>${salesCounts(all)}</section>` : ''}</div><div>${juniors.length ? html`<section><h2>Your ${juniorsTitle(juniors)}</h2>${juniorsTable(juniors)}</section>` : ''}${v.level === 2 ? html`<section><h2>Your top 10 L1s</h2>${board([1, 10], people)}</section>` : ''}
 <section><h2>Your latest sales</h2>${salesTable(recent)}${recent.length ? html`<p><a href="/sales">See all your sales</a></p>` : ''}</section></div></div>` }));
 });
 
@@ -166,6 +183,24 @@ portal.get('/team/:id', volunteer, minLevel(2), async (req, res) => {
 ${p.level > 1 ? teamCounts(own, team) : salesCounts(own)}
 ${p.level > 1 ? html`<section><h2>${juniors.length ? juniorsTitle(juniors) : 'Team'} under ${p.name}</h2>${juniors.length ? juniorsTable(juniors) : html`<p class="empty">No one reports to ${p.name} yet.</p>`}</section>` : ''}
 ${list.length || p.level === 1 ? html`<section><h2>Individual sales</h2>${salesTable(list)}</section>` : ''}` }));
+});
+
+// Leaderboard: L4s see their own L2s and L1s. L6 and L8 also get images made for a phone story.
+portal.get('/leaderboard', volunteer, minLevel(4), async (req, res) => {
+  const v = req.viewer, specs = boardsFor(v.level), people = await teamList(await downlineIds(v.id));
+  const src = ([level]) => `/leaderboard/l${level}.png`;
+  res.send(page(req, { title: 'Leaderboard', body: html`<p>L2s and above are ranked by Total sales, L1s by their own sales.</p>
+${v.level >= 6 ? html`<section><h2>Post to your story</h2><p>Tap an image to see it full size.</p>
+<div class="stories">${specs.map((s) => html`<figure><a href="${src(s)}" target="_blank"><img src="${src(s)}" alt="${boardTitle(s)} story image" width="1080" height="1920" loading="lazy"></a><figcaption><b>${boardTitle(s)}</b><button type="button" class="primary" data-share="${src(s)}" hidden>Share</button><a class="button" href="${src(s)}?download=1">Download</a></figcaption></figure>`)}</div>
+<p><button type="button" class="primary big" data-share="${specs.map(src).join(' ')}" hidden>Share all ${specs.length}</button></p></section>` : ''}
+<div class="boards">${specs.map((s) => html`<section><h2>${boardTitle(s)}</h2>${board(s, people)}</section>`)}</div>` }));
+});
+portal.get('/leaderboard/:board.png', volunteer, minLevel(6), async (req, res) => {
+  const spec = boardsFor(req.viewer.level).find(([level]) => `l${level}` === req.params.board);
+  if (!spec) throw notFound();
+  const png = await storyPng(boardTitle(spec), ranked(spec, await teamList(await downlineIds(req.viewer.id))));
+  if (req.query.download) return download(res, `RFC13-${boardTitle(spec).replace(/ /g, '-')}.png`, 'image/png', png);
+  res.set('cache-control', 'private, no-store').type('png').send(png);
 });
 
 // Approvals: only the chosen L2

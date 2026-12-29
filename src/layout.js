@@ -4,7 +4,7 @@ import { num, rupees } from './util.js';
 
 const volunteerMenu = (v) => [
   ['/dashboard', 'Dashboard', true], ['/sales/new', 'New Sale', true], ['/sales', 'My Sales', true],
-  ['/team', 'My Team', v.level >= 2], ['/approvals', v.pending ? `Pending Approvals (${v.pending})` : 'Pending Approvals', v.level === 2],
+  ['/team', 'My Team', v.level >= 2], ['/leaderboard', 'Leaderboard', v.level >= 4], ['/approvals', v.pending ? `Pending Approvals (${v.pending})` : 'Pending Approvals', v.level === 2],
   ['/id-card', 'My ID Card', true], ['/resources', 'Resources', true], ['/reports', 'Reports', true],
   ['/password', 'Change Password', true],
 ].filter((m) => m[2]);

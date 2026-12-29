@@ -17,8 +17,12 @@ const { createSale } = await import('../src/sales.js');
 const hash = await hashPassword('demo-pass');
 await query('insert into admins (email, password_hash) values ($1,$2)', ['admin@demo.test', hash]);
 const ids = {};
+// 8 more L2s and 42 more L1s, so the leaderboards are full.
+const more = [];
+const first = ['Aarav', 'Bhavya', 'Charan', 'Deepika', 'Eshan', 'Gayatri', 'Hemanth', 'Ishita', 'Jayanth', 'Keerthi', 'Lokesh', 'Mounika', 'Naveen', 'Pallavi', 'Rahul', 'Sahithi', 'Tejaswi', 'Uday', 'Varsha', 'Yash'], last = ['Reddy', 'Khan', 'Rao', 'Sharma', 'Naidu', 'Thomas', 'Goud'];
+for (let i = 0; i < 50; i++) more.push([101 + i, `${first[i % 20]} ${last[(i * 3 + Math.floor(i / 20)) % 7]}`, i < 8 ? 2 : 1, i < 8 ? [3, 4, 15][i % 3] : [101 + (i % 8), 6, 11, 16][i % 4 ? 0 : (i / 4) % 4], 2 + (i * 11) % 23]);
 for (const [n, name, level, senior, sold] of [[1, 'Ananya Rao', 8, null, 3], [2, 'Karthik Reddy', 6, 1, 5], [3, 'Meghana Iyer', 4, 2, 12], [4, 'Rohan Varma', 4, 2, 8], [5, 'Sai Priya', 2, 3, 21], [6, 'Imran Khan', 2, 4, 17], [7, 'Divya Nair', 1, 5, 34], [8, 'Arjun Das', 1, 5, 9], [9, 'Sneha Kulkarni', 1, 6, 26], [10, 'New Volunteer', 1, 5, 0],
-  [11, 'Harsha Vardhan', 2, 3, 6], [12, 'Kavya Nambiar', 1, 11, 14], [13, 'Aditya Joshi', 1, 6, 7], [15, 'Fatima Sheikh', 4, 2, 0], [16, 'Tarun Bose', 2, 15, 11], [17, 'Ritika Jain', 1, 16, 18]]) {
+  [11, 'Harsha Vardhan', 2, 3, 6], [12, 'Kavya Nambiar', 1, 11, 14], [13, 'Aditya Joshi', 1, 6, 7], [15, 'Fatima Sheikh', 4, 2, 0], [16, 'Tarun Bose', 2, 15, 11], [17, 'Ritika Jain', 1, 16, 18], ...more]) {
   const u = await one(`insert into users (name, phone, email, college, level, parent_id, status, password_hash, terms_at) values ($1,$2,$3,'Demo College',$4,$5,'active',$6,$7) returning id`,
     [name, String(9000000000 + n), `demo${n}@demo.test`, level, senior ? ids[senior] : null, hash, n === 10 ? null : new Date()]);
   ids[n] = u.id;
