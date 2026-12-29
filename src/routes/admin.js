@@ -58,6 +58,8 @@ r.get('/', async (req, res) => {
   if (LEVELS.some((l) => !setting(`title_${l}`))) todo.push(['/admin/content', 'Add the level titles']);
   for (const [k, label] of [...PAGES, ['volunteer_terms', 'Volunteer terms']]) if (/\[[^\]]+\]/.test(setting(`page_${k}`))) todo.push(['/admin/content', `Finish the ${label} page: replace the text in [brackets]`]);
   if (!people.length) todo.push(['/admin/import', 'Import the volunteer sheet']);
+  if ([config.razorpay.keyId, config.razorpay.keySecret].includes('not-set')) todo.push(['/admin/transactions', 'Add the Razorpay keys on the server: no sale can start without them']);
+  if (config.smtp.pass === 'not-set') todo.push(['/admin/emails', 'Add the Zoho password on the server: no email can be sent without it']);
   if (config.razorpay.keyId.startsWith('rzp_test_')) todo.push(['/admin/transactions', 'Switch from Razorpay test keys to live keys']);
   res.send(page(req, { title: 'Overview', body: html`<dl class="stats"><div><dt>Units sold</dt><dd>${num(all.units)}</dd></div><div><dt>Amount</dt><dd>${rupees(all.amount)}</dd></div><div><dt>Paid sales</dt><dd>${num(all.sales)}</dd></div></dl>
 ${counts.issues ? html`<p class="note bad"><a href="/admin/transactions">${counts.issues} payment${counts.issues === 1 ? '' : 's'} could not be counted</a> and may need a refund in Razorpay.</p>` : ''}

@@ -6,6 +6,16 @@ Selling portal for RFC 13 volunteers at rfc.streetcause.org. Node.js, Postgres, 
 
 You need a Linux VPS with Docker, and a DNS **A record** pointing `rfc.streetcause.org` to its IP address. Ports 80 and 443 must be open.
 
+**Quick way (Ubuntu or Debian).** This installs Docker, asks for your settings, starts the portal and prints the Admin login. Run it again to update.
+
+```
+curl -fsSL https://raw.githubusercontent.com/gphantomx/Run-for-Cause-13/main/deploy/install.sh -o install.sh && sudo bash install.sh
+```
+
+If the repository is private, GitHub will refuse this download. Copy the project to `/opt/rfc13` yourself and use the manual way.
+
+**Manual way**
+
 1. Copy this project to the server and open its folder.
 2. `cp .env.example .env`, then fill in every value in `.env`.
 3. `docker compose up -d --build`
