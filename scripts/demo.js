@@ -1,0 +1,31 @@
+// Local demo with a fake Razorpay and made-up people. WIPES the database in DEMO_DATABASE_URL,
+// whose name must end in _demo. Emails are printed as failed because no mail server is set.
+import { randomUUID } from 'node:crypto';
+import pg from 'pg';
+import { fakeRazorpay } from './fake-razorpay.js';
+
+const url = process.env.DEMO_DATABASE_URL || 'postgres://postgres@localhost:5433/rfc13_demo';
+if (!/_demo$/.test(new URL(url).pathname)) throw new Error('The demo database name must end in _demo');
+const wipe = new pg.Client({ connectionString: url });
+await wipe.connect(); await wipe.query('drop schema public cascade; create schema public'); await wipe.end();
+Object.assign(process.env, { NODE_ENV: 'development', PORT: '3000', BASE_URL: 'http://localhost:3000', DATABASE_URL: url, RAZORPAY_API_BASE: 'http://localhost:3001/v1', RAZORPAY_KEY_ID: 'rzp_test_demo', RAZORPAY_KEY_SECRET: 'demo', RAZORPAY_WEBHOOK_SECRET: 'demo', SMTP_HOST: '127.0.0.1', SMTP_PORT: '1' });
+const rzp = await fakeRazorpay({ port: 3001, appUrl: 'http://localhost:3000', webhookSecret: 'demo' });
+await import('../server.js');
+const { one, query } = await import('../src/db.js');
+const { hashPassword } = await import('../src/util.js');
+const { createSale } = await import('../src/sales.js');
+const hash = await hashPassword('demo-pass');
+await query('insert into admins (email, password_hash) values ($1,$2)', ['admin@demo.test', hash]);
+const ids = {};
+for (const [n, name, level, senior, sold] of [[1, 'Ananya Rao', 8, null, 3], [2, 'Karthik Reddy', 6, 1, 5], [3, 'Meghana Iyer', 4, 2, 12], [4, 'Rohan Varma', 4, 2, 8], [5, 'Sai Priya', 2, 3, 21], [6, 'Imran Khan', 2, 4, 17], [7, 'Divya Nair', 1, 5, 34], [8, 'Arjun Das', 1, 5, 9], [9, 'Sneha Kulkarni', 1, 6, 26], [10, 'New Volunteer', 1, 5, 0]]) {
+  const u = await one(`insert into users (name, phone, email, college, level, parent_id, status, password_hash, terms_at) values ($1,$2,$3,'Demo College',$4,$5,'active',$6,$7) returning id`,
+    [name, String(9000000000 + n), `demo${n}@demo.test`, level, senior ? ids[senior] : null, hash, n === 10 ? null : new Date()]);
+  ids[n] = u.id;
+  for (let left = sold; left > 0;) {
+    const units = Math.min(left, 1 + (left * 7) % 10); left -= units;
+    const id = await createSale(u, { id: randomUUID(), name: ['Lakshmi Prasad', 'Farhan Ali', 'Neha Gupta', 'Vikram Shetty'][left % 4], phone: '9848022338', email: 'buyer@demo.test', type: units > 5 ? 'donation' : 'pass', units, method: 'qr' });
+    await rzp.pay((await one('select rzp_ref from sales where id=$1', [id])).rzp_ref);
+  }
+}
+await query(`insert into users (name, phone, email, college, level, parent_id, status, password_hash) values ('Pooja Menon','9000000020','demo20@demo.test','Demo College',1,$1,'pending',$2)`, [ids[5], hash]);
+console.log(`\nDemo ready at http://localhost:3000\nVolunteers: phones 9000000001 (L8), 2 (L6), 3 (L4), 5 (L2), 7 (L1), 9000000010 (first login)\nAdmin: /admin/login, admin@demo.test\nPassword for all: demo-pass\nTo pay a demo sale, scan or open its fake Razorpay link and press Pay.`);
