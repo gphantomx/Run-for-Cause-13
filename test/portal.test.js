@@ -261,6 +261,22 @@ test('leaderboards: L2 top 10, L4 board, L6 story images', async () => {
   assert.equal((await people.l6.go('/leaderboard/l6.png')).status, 404);
 });
 
+test('each senior sees how many people of each level are under them', async () => {
+  const shown = (text) => Object.fromEntries([...text.matchAll(/<dt>L(\d)s<\/dt><dd>(\d+)<\/dd>/g)].map((m) => [m[1], Number(m[2])]));
+  const real = async (name) => Object.fromEntries((await db.query(`with recursive t as (select id from users where name=$1 union all select u.id from users u join t on u.parent_id=t.id)
+    select level, count(*)::int n from users join t using (id) where status='active' and name<>$1 group by level`, [name])).rows.map((r) => [r.level, r.n]));
+  for (const [who, name, levels] of [['l8', 'Top Eight', [6, 4, 2, 1]], ['l6', 'Six', [4, 2, 1]], ['l4a', 'Four A', [2, 1]], ['l2a', 'Two A', [1]], ['l2b', 'Two B', [1]]]) {
+    const want = await real(name), expected = Object.fromEntries(levels.map((l) => [l, want[l] ?? 0]));
+    for (const path of ['/dashboard', '/team']) { const { text } = await people[who].go(path); if (path === '/dashboard' || !text.includes('No one reports')) assert.deepEqual(shown(text), expected, `${who} ${path}`); }
+    if (who !== 'l8') assert.deepEqual(shown((await people.l8.go(`/team/${(await q1('select id from users where name=$1', [name])).id}`)).text), expected);
+  }
+  const l2 = await q1(`select id from users where name='Two A'`), before = shown((await people.l2a.go('/dashboard')).text)[1];
+  await db.query(`insert into users (name, phone, email, college, level, parent_id, status, password_hash) values ('Waiting One','9000000777','w1@sc.test','CBIT',1,$1,'pending','x')`, [l2.id]);
+  const { text } = await people.l2a.go('/dashboard');
+  assert.equal(shown(text)[1], before); assert.match(text, /\+ 1 waiting for approval/);
+  await db.query(`delete from users where name='Waiting One'`);
+});
+
 test('each level sees only what it is allowed to', async () => {
   const s = await sell(people.l1);
   await rzp.pay(s.rzp_ref);

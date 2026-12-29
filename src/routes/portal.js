@@ -50,12 +50,14 @@ portal.get('/dashboard', volunteer, async (req, res) => {
   const all = v.level === 6 ? await totals(null) : null;
   const people = v.level === 2 ? await teamList(below) : [];
   const juniors = v.level >= 4 ? await juniorsOf(v.id) : [];
+  const [self] = v.level >= 2 ? await teamList([v.id]) : [];
   const recent = await rows('select * from sales where volunteer_id=$1 order by created_at desc limit 5', [v.id]);
   res.send(page(req, { title: 'Dashboard', body: html`<div class="dash"><div>
 <section class="bib"><i></i><i></i><i></i><i></i><span>${volunteerId(v.volunteer_no)} · ${v.name} · ${levelLabel(v.level)}</span><strong>${num(final.units)}</strong><span>${team ? 'Total sales' : 'Your sales'} · ${rupees(final.amount)}</span></section>
 <p><a class="button primary big" href="/sales/new">New Sale</a></p>
 ${v.level >= 4 ? html`<p><a class="button big" href="/leaderboard">Leaderboard</a></p>` : ''}
 <section id="own-counts"><h2>${team ? 'Sales' : 'Your sales'}</h2>${team ? teamCounts(own, team) : salesCounts(own)}</section>
+${self ? html`<section><h2>People in your team</h2>${headCounts(self)}</section>` : ''}
 ${all ? html`<section><h2>All of RFC 13</h2>${salesCounts(all)}</section>` : ''}</div><div>${juniors.length ? html`<section><h2>Your ${juniorsTitle(juniors)}</h2>${juniorsTable(juniors)}</section>` : ''}${v.level === 2 ? html`<section><h2>Your top 10 L1s</h2>${board([1, 10], people)}</section>` : ''}
 <section><h2>Your latest sales</h2>${salesTable(recent)}${recent.length ? html`<p><a href="/sales">See all your sales</a></p>` : ''}</section></div></div>` }));
 });
@@ -155,16 +157,20 @@ portal.get('/sales/:id/document', volunteer, async (req, res) => {
 const inactive = (p) => p.status === 'inactive' ? html` ${badge('expired', 'Inactive')}` : '';
 const some = (n) => n ? num(n) : '–';
 const juniorsOf = async (id) => (await teamList(await directIds(id))).sort((a, b) => b.all_units - a.all_units || a.name.localeCompare(b.name));
+const levelsBelow = (p) => [6, 4, 2, 1].filter((l) => l < p.level).map((l) => [l, p[`l${l}s`]]);
+const headCounts = (p) => html`<dl class="stats heads">${levelsBelow(p).map(([l, n]) => html`<div><dt>L${l}s</dt><dd>${num(n)}</dd>${l === 1 && p.waiting ? html`<dd class="sub">+ ${num(p.waiting)} waiting for approval</dd>` : ''}</div>`)}</dl>`;
+const headLine = (p) => levelsBelow(p).map(([l, n]) => `${num(n)} L${l}${n === 1 ? '' : 's'}`).join(' · ');
 const juniorsTable = (list) => {
   const leads = list.some((p) => p.level > 1);
   return html`<div class="table people"><table><thead><tr><th>Name</th><th class="n">Individual sales</th>${leads ? html`<th class="n">Total team sales</th><th class="n">Total sales</th>` : ''}</tr></thead><tbody>
-${list.map((p) => html`<tr><td><a href="/team/${p.id}">${p.name}</a>${inactive(p)}<small>${volunteerId(p.volunteer_no)} · ${levelLabel(p.level)}</small>${p.level <= 2 ? html`<small class="wrap">${p.college}</small>` : ''}<small>${num(p.all_passes)} ${p.all_passes === 1 ? 'pass' : 'passes'}</small><small>${num(p.all_donations)} ${p.all_donations === 1 ? 'donation' : 'donations'}</small></td><td class="n">${some(p.units)}</td>${leads ? html`<td class="n">${some(p.all_units - p.units)}</td><td class="n"><b>${num(p.all_units)}</b></td>` : ''}</tr>`)}</tbody></table></div>`;
+${list.map((p) => html`<tr><td><a href="/team/${p.id}">${p.name}</a>${inactive(p)}<small>${volunteerId(p.volunteer_no)} · ${levelLabel(p.level)}</small>${p.level <= 2 ? html`<small class="wrap">${p.college}</small>` : ''}${p.level > 1 ? html`<small class="wrap team-size">${headLine(p)}</small>` : ''}<small>${num(p.all_passes)} ${p.all_passes === 1 ? 'pass' : 'passes'}</small><small>${num(p.all_donations)} ${p.all_donations === 1 ? 'donation' : 'donations'}</small></td><td class="n">${some(p.units)}</td>${leads ? html`<td class="n">${some(p.all_units - p.units)}</td><td class="n"><b>${num(p.all_units)}</b></td>` : ''}</tr>`)}</tbody></table></div>`;
 };
 const juniorsTitle = (list) => [...new Set(list.map((p) => p.level))].sort((a, b) => b - a).map((l) => `L${l}s`).join(' and ');
 
 portal.get('/team', volunteer, minLevel(2), async (req, res) => {
-  const v = req.viewer, [own, team, list] = await Promise.all([totals([v.id]), downlineIds(v.id).then(totals), juniorsOf(v.id)]);
+  const v = req.viewer, [own, team, list, [self]] = await Promise.all([totals([v.id]), downlineIds(v.id).then(totals), juniorsOf(v.id), teamList([v.id])]);
   res.send(page(req, { title: 'My Team', body: list.length ? html`${teamCounts(own, team)}
+<section><h2>People in your team</h2>${headCounts(self)}</section>
 <section><h2>Your ${juniorsTitle(list)}</h2>${list[0].level > 1 ? html`<p>Tap a name to see the people under them.</p>` : ''}${juniorsTable(list)}</section><p><a href="/team/all">Rank everyone in your team</a></p>`
     : html`<p class="empty">No one reports to you yet.</p>` }));
 });
@@ -182,7 +188,7 @@ portal.get('/team/:id', volunteer, minLevel(2), async (req, res) => {
     rows('select * from sales where volunteer_id=$1 order by created_at desc limit 200', [p.id])]);
   res.send(page(req, { title: p.name, body: html`<p class="crumbs"><a href="/team">My Team</a>${path.map((s) => html` <span aria-hidden="true">›</span> <a href="/team/${s.id}">${s.name}</a>`)}</p>
 <p class="status-line">${volunteerId(p.volunteer_no)} · ${levelLabel(p.level)}${inactive(p)} · <a href="tel:+91${p.phone}">${p.phone}</a> · ${p.college}</p>
-${p.level > 1 ? teamCounts(own, team) : salesCounts(own)}
+${p.level > 1 ? html`${teamCounts(own, team)}<section><h2>People in ${p.name}’s team</h2>${headCounts(p)}</section>` : salesCounts(own)}
 ${p.level > 1 ? html`<section><h2>${juniors.length ? juniorsTitle(juniors) : 'Team'} under ${p.name}</h2>${juniors.length ? juniorsTable(juniors) : html`<p class="empty">No one reports to ${p.name} yet.</p>`}</section>` : ''}
 ${list.length || p.level === 1 ? html`<section><h2>Individual sales</h2>${salesTable(list)}</section>` : ''}` }));
 });
