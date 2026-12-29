@@ -45,9 +45,9 @@ export const teamList = (ids) => rows(
      select id root, id from users where id = any($1)
      union all select t.root, u.id from users u join tree t on u.parent_id = t.id),
    team as (select root id, sum(o.units)::int units, sum(o.passes)::int passes, sum(o.donations)::int donations from tree join own o using (id) group by root)
-   select u.id, u.name, u.volunteer_no, u.level, u.college, u.phone, u.status, p.name senior,
+   select u.id, u.name, u.volunteer_no, u.level, u.college, u.phone, u.status, p.name senior, g.name grand_senior,
      coalesce(o.units,0) units, coalesce(o.amount,0) amount,
      coalesce(t.units,0) all_units, coalesce(t.passes,0) all_passes, coalesce(t.donations,0) all_donations,
      rank() over (order by coalesce(o.units,0) desc)::int rank
-   from users u left join users p on p.id=u.parent_id left join own o on o.id=u.id left join team t on t.id=u.id
+   from users u left join users p on p.id=u.parent_id left join users g on g.id=p.parent_id left join own o on o.id=u.id left join team t on t.id=u.id
    where u.id = any($1) and u.status in ('active','inactive') order by rank, u.name`, [ids]);

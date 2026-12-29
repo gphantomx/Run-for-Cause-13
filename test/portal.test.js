@@ -247,6 +247,8 @@ test('leaderboards: L2 top 10, L4 board, L6 story images', async () => {
   assert.match((await people.l4a.go('/dashboard')).text, /href="\/leaderboard">Leaderboard/);
   const four = (await people.l4a.go('/leaderboard')).text;
   assert.match(four, /L2 Leaderboard/); assert.match(four, /Top 20 L1s/); assert.match(four, /Two A/);
+  assert.match(four, /<b>Two A<\/b><small>L4 Four A<\/small><small>CBIT<\/small>/); assert.match(four, /<b>One L1<\/b><small>L2 Two A · L4 Four A<\/small><small>CBIT<\/small>/);
+  assert.match(l2, /<b>One L1<\/b><small>L2 Two A · L4 Four A<\/small><small>CBIT/);
   assert.doesNotMatch(four, /Two B|data-share/); // another L4's team, and no story images
   assert.equal((await people.l4a.go('/leaderboard/l2.png')).status, 403);
   const six = (await people.l6.go('/leaderboard')).text;

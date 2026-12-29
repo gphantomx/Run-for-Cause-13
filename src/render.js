@@ -135,21 +135,26 @@ export async function idCardPng(user) {
 }
 
 // A leaderboard as a 9:16 phone story. The top stays clear of the bar that story apps draw there.
-export async function storyPng(title, people) {
+// people: [{ place, name, all_units, lines }] where lines are the small lines under the name.
+export async function storyPng({ title, part, people }) {
   const W = 1080, H = 1920, { c, x } = await sheet(W, H, 100);
   x.fillStyle = '#fff'; fitText(x, title, W / 2, 462, 960, 84, 800);
-  x.fillStyle = MUTED; x.font = font(32, 400); x.fillText(`Units sold  ·  ${dateOnly(new Date())}`, W / 2, 512);
-  const list = people.slice(0, 50), cols = list.length > 12 ? 2 : 1, perCol = Math.ceil(list.length / cols);
-  const top = 545, row = Math.min(108, 1200 / Math.max(perCol, 1)), size = Math.min(46, row * 0.7), gap = 24;
-  const colW = (W - 80 - gap * (cols - 1)) / cols;
+  x.fillStyle = MUTED; x.font = font(32, 400); x.fillText(['Units sold', dateOnly(new Date()), part].filter(Boolean).join('  ·  '), W / 2, 512);
+  const list = people.slice(0, 50), cols = list.length > 12 ? 2 : 1, perCol = Math.ceil(list.length / cols), extra = list[0]?.lines.length ?? 0;
+  const top = 545, row = Math.min(extra ? 118 : 108, 1180 / Math.max(perCol, 1)), size = extra ? row * (extra > 1 ? 0.3 : 0.37) : Math.min(46, row * 0.7), small = row * (extra > 1 ? 0.21 : 0.25), gap = 24;
+  const colW = (W - 80 - gap * (cols - 1)) / cols, badge = extra > 1 ? 58 : size * 1.7;
   if (!list.length) { x.fillStyle = '#fff'; x.font = font(44, 600); x.fillText('No paid sales yet', W / 2, 900); }
   for (let k = 0; k < cols && list.length; k++) { x.fillStyle = PAPER; x.beginPath(); x.roundRect(40 + k * (colW + gap), top, colW, perCol * row + 20, 24); x.fill(); }
   list.forEach((p, i) => {
-    const X = 40 + Math.floor(i / perCol) * (colW + gap), mid = top + 10 + (i % perCol + 0.5) * row, y = mid + size * 0.33, badge = size * 1.7;
+    const X = 40 + Math.floor(i / perCol) * (colW + gap), mid = top + 10 + (i % perCol + 0.5) * row, left = X + 28 + badge;
+    if (extra && i % perCol) { x.fillStyle = '#ccd6e4'; x.fillRect(left, mid - row / 2 - 1, X + colW - 20 - left, 2); }
+    const step = small * (extra > 1 ? 1.03 : 1.12), y = mid + size * 0.33 - extra * step / 2;
     if (p.place <= 3) { x.fillStyle = GOLD; x.beginPath(); x.roundRect(X + 14, mid - row * 0.43, badge, row * 0.86, 10); x.fill(); }
-    x.fillStyle = NAVY; x.textAlign = 'center'; x.font = font(size, 800); x.fillText(String(p.place), X + 14 + badge / 2, y);
-    x.textAlign = 'right'; const units = num(p.all_units), w = x.measureText(units).width; x.fillText(units, X + colW - 24, y);
-    x.textAlign = 'left'; fitText(x, p.name, X + 28 + badge, y, colW - badge - w - 72, size, 600);
+    x.fillStyle = NAVY; x.textAlign = 'center'; x.font = font(size, 800); x.fillText(String(p.place), X + 14 + badge / 2, mid + size * 0.33);
+    x.textAlign = 'right'; const units = num(p.all_units), w = x.measureText(units).width; x.fillText(units, X + colW - 20, mid + size * 0.33);
+    const room = X + colW - 20 - w - 16 - left;
+    x.textAlign = 'left'; fitText(x, p.name, left, y, room, size, 600);
+    x.fillStyle = INKSOFT; p.lines.forEach((t, k) => fitText(x, t, left, y + (k + 1) * step, room, small, 400));
   });
   x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = font(38, 600); x.fillText(`Run for a Cause  ·  ${eventDate()}`, W / 2, 1850);
   return c.toBuffer('image/png');

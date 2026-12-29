@@ -32,9 +32,11 @@ const ranked = ([level, top], people) => {
     .sort((a, b) => b.all_units - a.all_units || a.name.localeCompare(b.name));
   return list.slice(0, top).map((p, i, all) => ({ ...p, place: 1 + all.findIndex((o) => o.all_units === p.all_units) })); // ties share a place
 };
+// Who an L1 or L2 works under: their L2 and L4, or their L4.
+const under = (p) => p.level === 1 ? `L2 ${p.senior} · L4 ${p.grand_senior}` : p.level === 2 ? `L4 ${p.senior}` : '';
 const board = (spec, people) => {
   const list = ranked(spec, people);
-  return list.length ? html`<ol class="list">${list.map((p) => html`<li><a href="/team/${p.id}"><span class="pos">${p.place}</span><span class="grow"><b>${p.name}</b><small>${volunteerId(p.volunteer_no)} · under ${p.senior}</small></span><span class="end"><b>${num(p.all_units)}</b><small>${p.all_units === 1 ? 'unit' : 'units'}</small></span></a></li>`)}</ol>`
+  return list.length ? html`<ol class="list">${list.map((p) => html`<li><a href="/team/${p.id}"><span class="pos">${p.place}</span><span class="grow"><b>${p.name}</b>${under(p) ? html`<small>${under(p)}</small><small>${p.college}</small>` : html`<small>${volunteerId(p.volunteer_no)}</small>`}</span><span class="end"><b>${num(p.all_units)}</b><small>${p.all_units === 1 ? 'unit' : 'units'}</small></span></a></li>`)}</ol>`
     : html`<p class="empty">No paid sales yet.</p>`;
 };
 
@@ -156,7 +158,7 @@ const juniorsOf = async (id) => (await teamList(await directIds(id))).sort((a, b
 const juniorsTable = (list) => {
   const leads = list.some((p) => p.level > 1);
   return html`<div class="table people"><table><thead><tr><th>Name</th><th class="n">Individual sales</th>${leads ? html`<th class="n">Total team sales</th><th class="n">Total sales</th>` : ''}</tr></thead><tbody>
-${list.map((p) => html`<tr><td><a href="/team/${p.id}">${p.name}</a>${inactive(p)}<small>${volunteerId(p.volunteer_no)} · ${levelLabel(p.level)}</small><small>${num(p.all_passes)} ${p.all_passes === 1 ? 'pass' : 'passes'}</small><small>${num(p.all_donations)} ${p.all_donations === 1 ? 'donation' : 'donations'}</small></td><td class="n">${some(p.units)}</td>${leads ? html`<td class="n">${some(p.all_units - p.units)}</td><td class="n"><b>${num(p.all_units)}</b></td>` : ''}</tr>`)}</tbody></table></div>`;
+${list.map((p) => html`<tr><td><a href="/team/${p.id}">${p.name}</a>${inactive(p)}<small>${volunteerId(p.volunteer_no)} · ${levelLabel(p.level)}</small>${p.level <= 2 ? html`<small class="wrap">${p.college}</small>` : ''}<small>${num(p.all_passes)} ${p.all_passes === 1 ? 'pass' : 'passes'}</small><small>${num(p.all_donations)} ${p.all_donations === 1 ? 'donation' : 'donations'}</small></td><td class="n">${some(p.units)}</td>${leads ? html`<td class="n">${some(p.all_units - p.units)}</td><td class="n"><b>${num(p.all_units)}</b></td>` : ''}</tr>`)}</tbody></table></div>`;
 };
 const juniorsTitle = (list) => [...new Set(list.map((p) => p.level))].sort((a, b) => b - a).map((l) => `L${l}s`).join(' and ');
 
@@ -170,7 +172,7 @@ portal.get('/team/all', volunteer, minLevel(2), async (req, res) => {
   const list = await teamList(await downlineIds(req.viewer.id));
   res.send(page(req, { title: 'Everyone in your team', body: html`<p class="crumbs"><a href="/team">My Team</a></p><p>${num(list.length)} ${list.length === 1 ? 'person' : 'people'}, ranked by their own paid units.</p>
 <div class="table"><table><thead><tr><th>Rank</th><th class="wide-only">Number</th><th>Name</th><th>Level</th><th class="wide-only">Senior</th><th class="n">Individual units</th></tr></thead><tbody>
-${list.map((p) => html`<tr><td>${p.rank}</td><td class="wide-only">${volunteerId(p.volunteer_no)}</td><td><a href="/team/${p.id}">${p.name}</a>${inactive(p)}</td><td>${levelLabel(p.level)}</td><td class="wide-only">${p.senior}</td><td class="n">${num(p.units)}</td></tr>`)}</tbody></table></div>` }));
+${list.map((p) => html`<tr><td>${p.rank}</td><td class="wide-only">${volunteerId(p.volunteer_no)}</td><td><a href="/team/${p.id}">${p.name}</a>${inactive(p)}${under(p) ? html`<small>${under(p)}</small><small>${p.college}</small>` : ''}</td><td>${levelLabel(p.level)}</td><td class="wide-only">${p.senior}</td><td class="n">${num(p.units)}</td></tr>`)}</tbody></table></div>` }));
 });
 portal.get('/team/:id', volunteer, minLevel(2), async (req, res) => {
   const ids = await downlineIds(req.viewer.id);
@@ -186,20 +188,26 @@ ${list.length || p.level === 1 ? html`<section><h2>Individual sales</h2>${salesT
 });
 
 // Leaderboard: L4s see their own L2s and L1s. L6 and L8 also get images made for a phone story.
+// L1s carry four lines each, so their images hold 20 people. [{ key, title, part, people }]
+const storiesFor = (level, people) => boardsFor(level).flatMap((spec) => {
+  const list = ranked(spec, people), size = spec[0] === 1 ? 20 : 50, parts = Math.max(1, Math.ceil(list.length / size));
+  return Array.from({ length: parts }, (_, i) => ({ key: `l${spec[0]}${i ? `-${i + 1}` : ''}`, title: boardTitle(spec), part: parts > 1 ? `Part ${i + 1} of ${parts}` : '',
+    people: list.slice(i * size, (i + 1) * size).map((p) => ({ ...p, lines: under(p) ? (p.level === 1 ? [`L2 ${p.senior}`, `L4 ${p.grand_senior}`, p.college] : [`${under(p)} · ${p.college}`]) : [] })) }));
+});
 portal.get('/leaderboard', volunteer, minLevel(4), async (req, res) => {
   const v = req.viewer, specs = boardsFor(v.level), people = await teamList(await downlineIds(v.id));
-  const src = ([level]) => `/leaderboard/l${level}.png`;
+  const stories = v.level >= 6 ? storiesFor(v.level, people) : [], src = (s) => `/leaderboard/${s.key}.png`, name = (s) => s.part ? `${s.title}, ${s.part.toLowerCase()}` : s.title;
   res.send(page(req, { title: 'Leaderboard', body: html`<p>L2s and above are ranked by Total sales, L1s by their own sales.</p>
 ${v.level >= 6 ? html`<section><h2>Post to your story</h2><p>Tap an image to see it full size.</p>
-<div class="stories">${specs.map((s) => html`<figure><a href="${src(s)}" target="_blank"><img src="${src(s)}" alt="${boardTitle(s)} story image" width="1080" height="1920" loading="lazy"></a><figcaption><b>${boardTitle(s)}</b><button type="button" class="primary" data-share="${src(s)}" hidden>Share</button><a class="button" href="${src(s)}?download=1">Download</a></figcaption></figure>`)}</div>
-<p><button type="button" class="primary big" data-share="${specs.map(src).join(' ')}" hidden>Share all ${specs.length}</button></p></section>` : ''}
+<div class="stories">${stories.map((s) => html`<figure><a href="${src(s)}" target="_blank"><img src="${src(s)}" alt="${name(s)} story image" width="1080" height="1920" loading="lazy"></a><figcaption><b>${name(s)}</b><button type="button" class="primary" data-share="${src(s)}" hidden>Share</button><a class="button" href="${src(s)}?download=1">Download</a></figcaption></figure>`)}</div>
+<p><button type="button" class="primary big" data-share="${stories.map(src).join(' ')}" hidden>Share all ${stories.length}</button></p></section>` : ''}
 <div class="boards">${specs.map((s) => html`<section><h2>${boardTitle(s)}</h2>${board(s, people)}</section>`)}</div>` }));
 });
 portal.get('/leaderboard/:board.png', volunteer, minLevel(6), async (req, res) => {
-  const spec = boardsFor(req.viewer.level).find(([level]) => `l${level}` === req.params.board);
-  if (!spec) throw notFound();
-  const png = await storyPng(boardTitle(spec), ranked(spec, await teamList(await downlineIds(req.viewer.id))));
-  if (req.query.download) return download(res, `RFC13-${boardTitle(spec).replace(/ /g, '-')}.png`, 'image/png', png);
+  const story = storiesFor(req.viewer.level, await teamList(await downlineIds(req.viewer.id))).find((s) => s.key === req.params.board);
+  if (!story) throw notFound();
+  const png = await storyPng(story);
+  if (req.query.download) return download(res, `RFC13-${[story.title, story.part].filter(Boolean).join(' ').replace(/ /g, '-')}.png`, 'image/png', png);
   res.set('cache-control', 'private, no-store').type('png').send(png);
 });
 
